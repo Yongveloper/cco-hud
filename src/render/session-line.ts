@@ -81,7 +81,8 @@ function renderBadges(ctx: RenderContext, t: Translations): string[] {
 
   if (stdin.effort?.level) {
     const abbr = EFFORT_ABBR[stdin.effort.level] ?? stdin.effort.level.slice(0, 2).toUpperCase();
-    badges.push(dim(`(${abbr})`));
+    // Same cyan as the model: `Opus 5.5 (H)` reads as one unit
+    badges.push(colorize(`(${abbr})`, COLORS.cyan));
   }
   if (stdin.fast_mode) badges.push(dim('fast'));
   if (stdin.thinking?.enabled) badges.push(dim('θ'));
