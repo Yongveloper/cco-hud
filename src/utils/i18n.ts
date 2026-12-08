@@ -20,6 +20,7 @@ const EN: Translations = {
     shortHours: 'h',
     shortMinutes: 'm',
     shortDays: 'd',
+    weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   },
   errors: {
     no_context: 'No context data',
@@ -54,6 +55,7 @@ const KO: Translations = {
     shortHours: '시',
     shortMinutes: '분',
     shortDays: '일',
+    weekdays: ['일', '월', '화', '수', '목', '금', '토'],
   },
   errors: {
     no_context: '컨텍스트 데이터 없음',

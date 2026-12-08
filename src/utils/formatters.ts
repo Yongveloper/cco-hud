@@ -26,13 +26,21 @@ export function formatTimeRemaining(resetAt: string, t: Translations, now = Date
   return `${minutes}${t.time.shortMinutes}`;
 }
 
-/** Compact: `2d5h` / `2일5시`; falls back to h/m under one day */
-export function formatDaysRemaining(resetAt: string, t: Translations, now = Date.now()): string {
-  const diffMs = new Date(resetAt).getTime() - now;
-  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (days < 1) return formatTimeRemaining(resetAt, t, now);
-  const hours = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  return `${days}${t.time.shortDays}${hours}${t.time.shortHours}`;
+/**
+ * Reset moment as local weekday + time, like the web usage page: `일 15시` / `Sun 15:00`.
+ * Under one day it falls back to the countdown (`5시30분`).
+ */
+export function formatResetDay(resetAt: string, t: Translations, now = Date.now()): string {
+  const resetMs = new Date(resetAt).getTime();
+  if (resetMs - now < 24 * 60 * 60 * 1000) return formatTimeRemaining(resetAt, t, now);
+  // API reports e.g. 14:59:59.97 — round to the minute
+  const d = new Date(Math.round(resetMs / 60_000) * 60_000);
+  const day = t.time.weekdays[d.getDay()];
+  const h = d.getHours();
+  const m = d.getMinutes();
+  const mm = String(m).padStart(2, '0');
+  if (t.time.shortHours === '시') return m === 0 ? `${day} ${h}시` : `${day} ${h}:${mm}`;
+  return `${day} ${h}:${mm}`;
 }
 
 export function formatSessionDuration(sessionStart?: Date, now: () => number = () => Date.now()): string {

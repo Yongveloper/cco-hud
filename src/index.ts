@@ -11,6 +11,7 @@ import { COLORS, colorize } from './utils/colors.js';
 import { formatSessionDuration, formatSessionDurationMs } from './utils/formatters.js';
 import { resolveRateLimits } from './utils/rate-limits.js';
 import { resolvePlan } from './utils/plan.js';
+import { claudeConfigDir } from './utils/paths.js';
 import { countConfigs } from './utils/config-counter.js';
 import { parseTranscript } from './utils/transcript.js';
 import { getGitInfo } from './utils/git.js';
@@ -18,6 +19,8 @@ import { getTranslations } from './utils/i18n.js';
 import { render } from './render/index.js';
 import { debugError } from './utils/errors.js';
 import { STDIN_TIMEOUT_MS } from './constants.js';
+
+const NO_CONFIG_COUNTS = { claudeMdCount: 0, rulesCount: 0, mcpCount: 0, hooksCount: 0 };
 
 const CONFIG_PATH = join(homedir(), '.claude', 'cco-hud.local.json');
 
@@ -33,12 +36,13 @@ function isValidDirectory(p: string): boolean {
 function isValidTranscriptPath(p: string): boolean {
   if (!p) return true; // Empty path is allowed
   if (!isAbsolute(p)) return false;
-  // Only allow paths within ~/.claude directory
+  // Only allow paths within ~/.claude or the account's config dir ($CLAUDE_CONFIG_DIR)
   // Use resolve() to normalize ".." segments and compare with trailing sep to prevent prefix collisions
-  const claudeDir = join(homedir(), '.claude');
+  const roots = [join(homedir(), '.claude'), resolve(claudeConfigDir())];
   try {
     const resolved = resolve(p);
-    return (resolved === claudeDir || resolved.startsWith(claudeDir + sep)) && existsSync(resolved);
+    const inRoot = roots.some((root) => resolved === root || resolved.startsWith(root + sep));
+    return inRoot && existsSync(resolved);
   } catch {
     return false;
   }
@@ -92,7 +96,7 @@ async function loadConfig(): Promise<Config> {
 async function main(): Promise<void> {
   // Phase 1: Load config and read stdin in parallel
   const [config, stdin] = await Promise.all([loadConfig(), readStdin()]);
-  const plan = await resolvePlan(config.plan);
+  const { plan, known: planKnown } = await resolvePlan(config.plan);
 
   if (!stdin) {
     console.log(colorize('⚠️ stdin', COLORS.yellow));
@@ -122,7 +126,7 @@ async function main(): Promise<void> {
   // Phase 2: Run independent I/O operations in parallel
   const [transcript, configCounts, gitInfo, rateLimits] = await Promise.all([
     parseTranscript(validTranscriptPath),
-    countConfigs(validCwd),
+    config.display?.showConfigCounts === true ? countConfigs(validCwd) : Promise.resolve(NO_CONFIG_COUNTS),
     getGitInfo(validCwd),
     resolveRateLimits(stdin, plan, config.cache.ttlSeconds),
   ]);
@@ -139,6 +143,7 @@ async function main(): Promise<void> {
     stdin,
     config,
     plan,
+    planKnown,
     transcript,
     configCounts,
     gitInfo,

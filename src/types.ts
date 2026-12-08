@@ -98,6 +98,10 @@ export interface Config {
     showCost?: boolean;
     /** Show effort / fast / thinking / cache badges. Default true. */
     showBadges?: boolean;
+    /** Show the account's plan (Ultra / Max / Team …) before the model. Default true. */
+    showPlan?: boolean;
+    /** Show CLAUDE.md / rules / MCPs / hooks counts on the project line. Default false. */
+    showConfigCounts?: boolean;
   };
 }
 
@@ -209,6 +213,8 @@ export interface RenderContext {
   config: Config;
   /** Plan of the logged-in account (config.plan resolved) */
   plan: Plan;
+  /** false when the plan could not be detected (fallback in use) */
+  planKnown: boolean;
   transcript: TranscriptData;
   configCounts: ConfigCounts;
   gitInfo?: GitInfo;
@@ -246,6 +252,8 @@ export interface Translations {
     shortHours: string;
     shortMinutes: string;
     shortDays: string;
+    /** Sun..Sat */
+    weekdays: string[];
   };
   errors: {
     no_context: string;

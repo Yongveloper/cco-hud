@@ -1,4 +1,4 @@
-import type { RateLimitInfo, RenderContext, Translations } from '../types.js';
+import type { Plan, RateLimitInfo, RenderContext, Translations } from '../types.js';
 import {
   COLORS,
   RESET,
@@ -13,7 +13,7 @@ import {
 import {
   formatTokens,
   formatTimeRemaining,
-  formatDaysRemaining,
+  formatResetDay,
   shortenModelName,
 } from '../utils/formatters.js';
 import {
@@ -24,6 +24,7 @@ import {
   PROGRESS_BAR_WIDTH,
   PROGRESS_BAR_WIDTH_COMPACT,
   TRIM,
+  COLOR_THRESHOLD_WARNING,
 } from '../constants.js';
 
 export function renderSessionLine(ctx: RenderContext, t: Translations): string {
@@ -56,10 +57,21 @@ const EFFORT_ABBR: Record<string, string> = {
   max: 'mx',
 };
 
+const PLAN_LABEL: Record<Plan, string> = {
+  pro: 'Pro',
+  max: 'Max',
+  ultra: 'Ultra',
+  team: 'Team',
+  enterprise: 'Ent',
+};
+
+/** `Ultra │ Fable 5.1 e:hi` — plan first so the account in use is obvious when switching */
 function renderModelGroup(ctx: RenderContext, t: Translations): string {
   const model = colorize(shortenModelName(ctx.stdin.model.display_name), COLORS.cyan);
   const badges = ctx.config.display?.showBadges !== false && ctx.trim < TRIM.BADGES ? renderBadges(ctx, t) : [];
-  return [model, ...badges].join(' ');
+  const group = [model, ...badges].join(' ');
+  if (!ctx.planKnown || ctx.config.display?.showPlan === false) return group;
+  return colorize(PLAN_LABEL[ctx.plan], COLORS.magenta) + SEP + group;
 }
 
 function renderBadges(ctx: RenderContext, t: Translations): string[] {
@@ -146,6 +158,12 @@ function renderLimit(label: string, limit: RateLimitInfo): string {
   return `${label}: ${renderPct(limit)}`;
 }
 
+/** ` (49분)` — dimmed while the limit has headroom so the binding one stands out */
+function renderReset(text: string, limit: RateLimitInfo): string {
+  const relaxed = limit.is_active !== true && limit.utilization < COLOR_THRESHOLD_WARNING;
+  return ` ${relaxed ? dim(`(${text})`) : `(${text})`}`;
+}
+
 function renderBurnWarning(hitsLimitAt: string | undefined, ctx: RenderContext, t: Translations): string {
   if (!hitsLimitAt) return '';
   const eta = formatTimeRemaining(hitsLimitAt, t, ctx.now);
@@ -154,7 +172,7 @@ function renderBurnWarning(hitsLimitAt: string | undefined, ctx: RenderContext, 
 
 function renderFiveHour(limit: RateLimitInfo, ctx: RenderContext, t: Translations): string {
   let text = renderLimit(t.labels['5h'], limit);
-  if (limit.resets_at) text += ` (${formatTimeRemaining(limit.resets_at, t, ctx.now)})`;
+  if (limit.resets_at) text += renderReset(formatTimeRemaining(limit.resets_at, t, ctx.now), limit);
   text += renderBurnWarning(ctx.rateLimits?.burn?.five_hour?.hitsLimitAt, ctx, t);
   return text;
 }
@@ -169,7 +187,7 @@ function renderSevenDay(ctx: RenderContext, t: Translations): string | null {
   if (seven_day) {
     let text = renderLimit(t.labels['7d'], seven_day);
     if (ctx.trim < TRIM.WEEKLY_RESET && seven_day.resets_at) {
-      text += ` (${formatDaysRemaining(seven_day.resets_at, t, ctx.now)})`;
+      text += renderReset(formatResetDay(seven_day.resets_at, t, ctx.now), seven_day);
     }
     items.push(text);
   }

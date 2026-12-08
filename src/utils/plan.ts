@@ -4,14 +4,19 @@ import { claudeStatePath } from './paths.js';
 import { debugError } from './errors.js';
 
 /**
- * Explicit config wins; 'auto' reads the logged-in account's plan.
+ * Explicit config wins; 'auto' reads the logged-in account's plan. `known` = false when
+ * detection failed and the fallback is used.
  * Legacy names: max100 → max, max200 → ultra (Max 20x was renamed Ultra, 2026-10).
  */
-export async function resolvePlan(setting: PlanSetting | undefined): Promise<Plan> {
-  if (setting === 'max100') return 'max';
-  if (setting === 'max200') return 'ultra';
-  if (setting && setting !== 'auto') return setting;
-  return (await detectPlan()) ?? 'max';
+export async function resolvePlan(
+  setting: PlanSetting | undefined,
+): Promise<{ plan: Plan; known: boolean }> {
+  if (setting === 'max100') return { plan: 'max', known: true };
+  if (setting === 'max200') return { plan: 'ultra', known: true };
+  if (setting && setting !== 'auto') return { plan: setting, known: true };
+  const detected = await detectPlan();
+  // Unknown account: behave like Max (show whatever limits exist) but don't label it
+  return detected ? { plan: detected, known: true } : { plan: 'max', known: false };
 }
 
 interface OAuthAccount {

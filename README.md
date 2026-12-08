@@ -3,8 +3,8 @@
 Claude Code 상태줄(statusLine) 플러그인. 한도·컨텍스트·프로젝트·진행 중인 작업을 터미널 하단 몇 줄로 보여준다.
 
 ```
-Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 5시간: 29% (2시54분) │ 7일: 74% (1일18시) · Fable: 76% │ $11.0
-▸ cco-hud 세션 이름… ⎇ master* ↑1 │ 1 CLAUDE.md · 7 MCPs · 13 hooks │ ⏱ 56m │ +38 −0
+Max │ Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 5시간: 29% (2시54분) │ 7일: 74% (일 15시) · Fable: 76% │ $11.0
+▸ cco-hud 세션 이름… ⎇ master* ↑1 │ ⏱ 56m │ +38 −0
 ◐ Bash: 테스트 실행… │ ✓ Bash×17 · Write×2
 ◐ general-purpose “데이터 계층 구현” 3m07s
 ```
@@ -85,6 +85,8 @@ Claude Code를 재시작하면 하단에 상태줄이 뜬다.
 | `display.showTokenBreakdown` | `true` | 컨텍스트 85% 이상일 때 in/cache 토큰 내역 |
 | `display.showCost` | `true` | 세션 비용 `$` |
 | `display.showBadges` | `true` | 모델명 옆 배지(effort·thinking·캐시 히트율) |
+| `display.showPlan` | `true` | 1행 맨 앞 계정 플랜 |
+| `display.showConfigCounts` | `false` | 2행 설정 파일 수(CLAUDE.md·rules·MCPs·hooks) |
 
 전부 켠 예시:
 
@@ -95,7 +97,8 @@ Claude Code를 재시작하면 하단에 상태줄이 뜬다.
   "cache": { "ttlSeconds": 60 },
   "display": {
     "showTools": true, "showAgents": true, "showTodos": true, "showStats": true,
-    "showTokenBreakdown": true, "showCost": true, "showBadges": true
+    "showTokenBreakdown": true, "showCost": true, "showBadges": true,
+    "showPlan": true, "showConfigCounts": true
   }
 }
 ```
@@ -107,11 +110,12 @@ Claude Code를 재시작하면 하단에 상태줄이 뜬다.
 ### 1행 — 모델·컨텍스트·한도
 
 ```
-Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 5시간: 29% (2시54분) │ 7일: 74% (1일18시) · Fable: 76% │ $11.0
+Max │ Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 5시간: 29% (2시54분) │ 7일: 74% (일 15시) · Fable: 76% │ $11.0
 ```
 
 | 항목 | 의미 |
 |---|---|
+| `Max` | 로그인한 계정의 플랜 (`Pro` / `Max` / `Ultra` / `Team` / `Ent`). 계정을 바꾸면 같이 바뀐다. 판별 못 하면 숨김 |
 | `Fable 5.1` | 현재 모델 |
 | `e:hi` | effort level. `lo` / `md` / `hi` / `xh` / `mx` |
 | `fast` | fast mode 켜짐 (켜졌을 때만 표시) |
@@ -119,12 +123,12 @@ Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 
 | `캐시 98%` | prompt cache 히트율. 70% 미만이면 노랑 — 컨텍스트 앞부분이 자주 바뀌고 있다는 신호 |
 | `████░░░░░░ 40% 402K/1M` | 컨텍스트 사용량. 80% 이상 `⚠ /compact`, 90% 이상 빨강 |
 | `5시간: 29% (2시54분)` | 5시간 한도 사용률, 괄호는 리셋까지 남은 시간 |
-| `7일: 74% (1일18시)` | 7일 한도 사용률과 리셋까지 남은 일·시 |
-| `Fable: 76%` | 모델별 주간 한도 (Max 플랜만). 현재 모델의 한도가 전체와 따로 잡히는 경우 |
+| `7일: 74% (일 15시)` | 7일 한도 사용률과 리셋 요일·시각(로컬 시간, 웹 사용량 화면과 같은 표기). 하루 안 남았으면 `(5시30분)` 처럼 남은 시간 |
+| `Fable: 76%` | 모델별 주간 한도 (Max·Ultra). 현재 모델의 한도가 전체와 따로 잡히는 경우 |
 | `⚠ 한도까지 1시20분` | 최근 소진 속도로 계산했을 때 리셋 전에 100%에 도달할 것으로 예상되면 표시 |
 | `$11.0` | 이 세션의 누적 비용 |
 
-**색 규칙**: 사용률은 50% 이하 초록, 80% 이하 노랑, 그 위 빨강. 현재 실제로 걸려 있는 한도(`is_active`)는 굵게 표시된다.
+**색 규칙**: 사용률은 50% 이하 초록, 80% 이하 노랑, 그 위 빨강. 현재 실제로 걸려 있는 한도(`is_active`)는 굵게 표시된다. 여유 있는 한도(50% 미만, 걸려 있지 않음)는 리셋 시간 괄호를 흐리게 그려, 봐야 할 한도가 먼저 눈에 들어오게 한다.
 
 ### 2행 — 프로젝트
 
@@ -139,7 +143,7 @@ Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 
 | `⎇ master* ↑1 ↓2` | 브랜치. `*` 미커밋 변경, `↑` push 안 한 커밋, `↓` pull 안 한 커밋 |
 | `⌂ feat-x` | git worktree 이름 (worktree 안에서만) |
 | `PR #12 ✓` | 열린 PR과 리뷰 상태. `✓` approved, `✗` changes requested, `○` 대기 |
-| `1 CLAUDE.md · 7 MCPs · 13 hooks` | 적용 중인 설정 파일 수 |
+| `1 CLAUDE.md · 7 MCPs · 13 hooks` | 적용 중인 설정 파일 수 (`display.showConfigCounts: true` 일 때만) |
 | `⏱ 56m` | 세션 경과 시간 |
 | `∴ 사고 중` | 모델이 thinking 중 |
 | `◇ skill명` | 마지막으로 호출한 스킬 |
