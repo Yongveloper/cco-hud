@@ -102,18 +102,24 @@ function renderBadges(ctx: RenderContext, t: Translations): string[] {
 
 // --- context --------------------------------------------------------------
 
+/**
+ * Context fill against the model's real window: `215K/1M` → 22%.
+ * Not `used_percentage`: since Claude Code 2.1.336 it is relative to the auto-compact
+ * window (400K by default on 1M models), so it disagreed with the token count shown.
+ * It stays only as a fallback when no token counts are sent.
+ */
 function resolveContextPercent(ctx: RenderContext): { percent: number; used: number } | null {
   const cw = ctx.stdin.context_window;
   const usage = cw.current_usage;
   const used = usage
     ? usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens
-    : 0;
+    : (cw.total_input_tokens ?? 0);
 
+  if (used > 0 && cw.context_window_size > 0) {
+    return { percent: Math.min(100, Math.round((used / cw.context_window_size) * 100)), used };
+  }
   if (cw.used_percentage != null) {
     return { percent: Math.min(100, Math.round(cw.used_percentage)), used };
-  }
-  if (usage && cw.context_window_size > 0) {
-    return { percent: Math.min(100, Math.round((used / cw.context_window_size) * 100)), used };
   }
   return null;
 }
