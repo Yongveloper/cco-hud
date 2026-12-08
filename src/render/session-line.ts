@@ -49,12 +49,13 @@ export function renderSessionLine(ctx: RenderContext, t: Translations): string {
 
 // --- model + badges -------------------------------------------------------
 
+/** Effort as a model qualifier: `Opus 5.5 (H)` */
 const EFFORT_ABBR: Record<string, string> = {
-  low: 'lo',
-  medium: 'md',
-  high: 'hi',
-  xhigh: 'xh',
-  max: 'mx',
+  low: 'L',
+  medium: 'M',
+  high: 'H',
+  xhigh: 'XH',
+  max: 'MAX',
 };
 
 const PLAN_LABEL: Record<Plan, string> = {
@@ -65,7 +66,7 @@ const PLAN_LABEL: Record<Plan, string> = {
   enterprise: 'Ent',
 };
 
-/** `Ultra │ Fable 5.1 e:hi` — plan first so the account in use is obvious when switching */
+/** `Ultra │ Fable 5.1 (H)` — plan first so the account in use is obvious when switching */
 function renderModelGroup(ctx: RenderContext, t: Translations): string {
   const model = colorize(shortenModelName(ctx.stdin.model.display_name), COLORS.cyan);
   const badges = ctx.config.display?.showBadges !== false && ctx.trim < TRIM.BADGES ? renderBadges(ctx, t) : [];
@@ -79,8 +80,8 @@ function renderBadges(ctx: RenderContext, t: Translations): string[] {
   const badges: string[] = [];
 
   if (stdin.effort?.level) {
-    const abbr = EFFORT_ABBR[stdin.effort.level] ?? stdin.effort.level.slice(0, 2);
-    badges.push(dim(`e:${abbr}`));
+    const abbr = EFFORT_ABBR[stdin.effort.level] ?? stdin.effort.level.slice(0, 2).toUpperCase();
+    badges.push(dim(`(${abbr})`));
   }
   if (stdin.fast_mode) badges.push(dim('fast'));
   if (stdin.thinking?.enabled) badges.push(dim('θ'));
