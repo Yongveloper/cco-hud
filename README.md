@@ -125,7 +125,6 @@ Max │ Fable 5.1 (H) θ 캐시 98% │ ████░░░░░░ 40% 402K/
 | `5시간: 29% (2시54분)` | 5시간 한도 사용률, 괄호는 리셋까지 남은 시간. 리셋 시각이 지났는데 새 값이 아직 없으면 `5시간: 0%` |
 | `7일: 74% (1일18시 · 일 15:00)` | 7일 한도 사용률. 괄호는 리셋까지 남은 일·시와 리셋 요일·시각(로컬 시간). 하루 안 남았으면 `(5시30분)` 처럼 남은 시간만 |
 | `Fable: 76%` | 모델별 주간 한도 (Max·Ultra). 현재 모델의 한도가 전체와 따로 잡히는 경우 |
-| `⚠ 한도까지 1일4시` | 최근 소진 속도로 계산했을 때 리셋 전에 100%에 도달할 것으로 예상되면 해당 한도 바로 뒤에 표시. 하루 안이면 `1시20분` |
 
 **색 규칙**: 사용률은 50% 이하 초록, 80% 이하 노랑, 그 위 빨강. 현재 실제로 걸려 있는 한도(`is_active`)는 굵게 표시된다. 여유 있는 한도(50% 미만, 걸려 있지 않음)는 리셋 시간 괄호를 흐리게 그려, 봐야 할 한도가 먼저 눈에 들어오게 한다.
 
@@ -179,7 +178,7 @@ Max │ Fable 5.1 (H) θ 캐시 98% │ ████░░░░░░ 40% 402K/
 | Team | 표시 | 표시 |
 | Enterprise | 비용 + 5시간 | — |
 
-**계정별 분리** — `CLAUDE_CONFIG_DIR` 로 계정을 나눠 쓰면(프로필 등) 토큰(키체인 `Claude Code-credentials-<해시>`), API 캐시, 사용률 히스토리가 그 디렉터리 기준으로 따로 저장된다. 설정 파일 `~/.claude/cco-hud.local.json` 은 모든 계정이 공유한다.
+**계정별 분리** — `CLAUDE_CONFIG_DIR` 로 계정을 나눠 쓰면(프로필 등) 토큰(키체인 `Claude Code-credentials-<해시>`)과 API 캐시가 그 디렉터리 기준으로 따로 저장된다. 캐시에는 계정 ID가 함께 기록돼, 다른 계정의 설정 디렉터리에서 복사돼 온 캐시는 쓰지 않는다. 설정 파일 `~/.claude/cco-hud.local.json` 은 모든 계정이 공유한다.
 
 **자동 축약** — 행이 터미널 폭을 넘으면 우선순위가 낮은 항목부터 하나씩 빼고 다시 그린다. 폭이 좁아져도 `5시간: 29% (2시54분) │ 7일: 74%` 는 마지막까지 남는다.
 
@@ -192,7 +191,6 @@ Max │ Fable 5.1 (H) θ 캐시 98% │ ████░░░░░░ 40% 402K/
 |---|---|
 | 5시간·7일 한도, 컨텍스트, 비용, 배지, PR, worktree | Claude Code가 상태줄에 넘겨주는 stdin JSON |
 | 모델별 주간 한도(Fable), 병목 한도 여부 | `api.anthropic.com/api/oauth/usage`. 토큰은 계정의 키체인 항목(macOS) 또는 `<config dir>/.credentials.json` 에서 읽는다. Pro 면 호출하지 않음 |
-| 소진 속도 예측 | `<config dir>/cco-hud-usage-history.json` 에 6시간치 사용률 샘플을 쌓고, 현재 윈도우 안의 샘플로 선형 추정 |
 | 도구·에이전트·할 일 | 세션 트랜스크립트(`.jsonl`) 증분 파싱 |
 
 캐시 파일은 모두 `<config dir>/cco-hud-*.json` (`<config dir>` = `$CLAUDE_CONFIG_DIR`, 없으면 `~/.claude`). 지워도 다음 렌더에 다시 만들어진다.
@@ -212,9 +210,6 @@ Pro 는 사용량 API를 호출하지 않아 Fable 한도가 없다. 플랜이 �
 
 **카운트다운이 갱신되지 않는다**
 `statusLine.refreshInterval` 이 빠져 있다. 없으면 새 메시지가 올 때만 다시 그린다.
-
-**`⚠ 한도까지 …` 가 비정상적으로 짧게 나온다**
-픽스처로 테스트 실행을 섞으면 히스토리가 오염된다. `rm <config dir>/cco-hud-usage-history.json` 후 5분 이상 두면 정상화.
 
 **플러그인을 업데이트했는데 그대로다**
 `claude plugin update` 는 버전이 같으면 갱신하지 않는다. 최신 버전 디렉터리가 `~/.claude/plugins/cache/cco-hud/cco-hud/` 아래에 있는지 확인하고 Claude Code를 재시작한다.
@@ -240,7 +235,7 @@ COLUMNS=80 bun src/index.ts < test/fixtures/stdin.json   # 좁은 폭 자동 축
 | 경로 | 역할 |
 |---|---|
 | `src/index.ts` | stdin·설정 읽기, 데이터 수집 병렬 실행 |
-| `src/utils/rate-limits.ts` | stdin 네이티브 한도 + 사용량 API 병합, 소진 속도 계산 |
+| `src/utils/rate-limits.ts` | stdin 네이티브 한도 + 사용량 API 병합 |
 | `src/utils/transcript.ts` | 트랜스크립트 증분 파싱 (도구·에이전트·할 일) |
 | `src/render/` | 행별 렌더. `index.ts` 가 자동 축약 루프 담당 |
 | `src/constants.ts` | 임계값, 표시 개수 상한, 축약 순서(`TRIM`) |
@@ -254,7 +249,6 @@ claude-ultimate-hud 1.6.0 기준.
 
 - 7일 한도 리셋까지 남은 시간을 일·시 단위로 표시
 - 모델별 주간 한도(Fable 등) 표시 — 사용량 API `limits[]` 의 `weekly_scoped` 파싱
-- 소진 속도 기반 한도 도달 예상 경고
 - 5시간/7일 한도를 Claude Code stdin의 `rate_limits` 에서 우선 읽음 (API 의존 축소)
 - stdin 필드 경로 수정 — 라인 변경 수·세션 시간이 실제로 표시됨
 - 백그라운드 서브에이전트가 1초 만에 완료로 뜨던 버그 수정 (실제 완료 알림 기준)

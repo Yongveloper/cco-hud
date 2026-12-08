@@ -179,16 +179,9 @@ function renderReset(text: string, limit: RateLimitInfo): string {
   return ` ${relaxed ? dim(`(${text})`) : `(${text})`}`;
 }
 
-function renderBurnWarning(hitsLimitAt: string | undefined, ctx: RenderContext, t: Translations): string {
-  if (!hitsLimitAt) return '';
-  const eta = formatDaysRemaining(hitsLimitAt, t, ctx.now); // `2일4시`, or `4시20분` under a day
-  return ` ${colorize(`⚠ ${t.labels.limitIn} ${eta}`, COLORS.yellow)}`;
-}
-
 function renderFiveHour(limit: RateLimitInfo, ctx: RenderContext, t: Translations): string {
   let text = renderLimit(t.labels['5h'], limit);
   if (limit.resets_at) text += renderReset(formatTimeRemaining(limit.resets_at, t, ctx.now), limit);
-  text += renderBurnWarning(ctx.rateLimits?.burn?.five_hour?.hitsLimitAt, ctx, t);
   return text;
 }
 
@@ -208,8 +201,6 @@ function renderSevenDay(ctx: RenderContext, t: Translations): string | null {
       if (day) reset += ` · ${day}`;
       text += renderReset(reset, seven_day);
     }
-    // Burn ETA belongs to the 7d item, not after Fable/Sonnet
-    text += renderBurnWarning(limits.burn?.seven_day?.hitsLimitAt, ctx, t);
     items.push(text);
   }
 

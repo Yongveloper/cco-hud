@@ -128,14 +128,6 @@ export interface RateLimitInfo {
   severity?: string;
 }
 
-/** Linear burn estimate over recent samples inside the current window */
-export interface BurnEstimate {
-  /** utilization points per hour (may be 0) */
-  ratePerHour: number;
-  /** ISO time when utilization reaches 100 at this rate; undefined if never / after reset */
-  hitsLimitAt?: string;
-}
-
 export interface UsageLimits {
   five_hour?: RateLimitInfo;
   seven_day?: RateLimitInfo;
@@ -147,10 +139,6 @@ export interface UsageLimits {
    * (e.g. verified Ultra). Native five_hour is then ignored.
    */
   no_session?: boolean;
-  burn?: {
-    five_hour?: BurnEstimate;
-    seven_day?: BurnEstimate;
-  };
   /** 'native' = stdin.rate_limits, 'api' = usage API, 'merged' = both */
   source: 'native' | 'api' | 'merged';
 }
@@ -239,8 +227,6 @@ export interface Translations {
     '7d_all': string;
     '7d_sonnet': string;
     cost: string;
-    /** e.g. "한도까지" / "limit in" — prefix for burn ETA */
-    limitIn: string;
     /** e.g. "리셋" / "reset" */
     reset: string;
     pr: string;

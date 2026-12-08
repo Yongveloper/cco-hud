@@ -18,6 +18,7 @@ const CACHE_DIR = claudeConfigDir();
 const CACHE_FILE = path.join(CACHE_DIR, 'cco-hud-cache.json');
 const NEGATIVE_CACHE_FILE = path.join(CACHE_DIR, 'cco-hud-ncache.json');
 const LOCK_FILE = path.join(CACHE_DIR, 'cco-hud-usage.lock');
+const TMP_MAX_AGE_MS = 60_000;
 const ANTHROPIC_BETA_HEADER = 'oauth-2025-04-20';
 
 const API_HEADERS_BASE = {
@@ -27,7 +28,11 @@ const API_HEADERS_BASE = {
   'anthropic-beta': ANTHROPIC_BETA_HEADER,
 };
 
-export async function fetchUsageLimits(ttlSeconds = 60): Promise<UsageLimits | null> {
+/** Account the cache belongs to; a cache written for another account is ignored */
+let cacheAccount = '';
+
+export async function fetchUsageLimits(ttlSeconds = 60, account = ''): Promise<UsageLimits | null> {
+  cacheAccount = account;
   // 1. Negative cache — suppress retries during error storms
   if (isNegativeCached()) {
     debugTrace('api', 'negative cache hit');
@@ -204,6 +209,7 @@ function extractScopedLimit(limits: LimitEntry[]): UsageLimits['seven_day_scoped
 function loadFileCache(maxAgeSeconds: number): UsageLimits | null {
   try {
     const content = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
+    if ((content.account ?? '') !== cacheAccount) return null;
     const ageSeconds = (Date.now() - content.timestamp) / 1000;
     if (ageSeconds < maxAgeSeconds) return { ...(content.data as UsageLimits), source: 'api' };
     return null;
@@ -218,10 +224,25 @@ function saveFileCache(data: UsageLimits): void {
       fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
     }
     const tmpFile = CACHE_FILE + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
-    fs.writeFileSync(tmpFile, JSON.stringify({ data, timestamp: Date.now() }), { mode: 0o600 });
+    fs.writeFileSync(tmpFile, JSON.stringify({ data, timestamp: Date.now(), account: cacheAccount }), { mode: 0o600 });
     fs.renameSync(tmpFile, CACHE_FILE);
+    cleanStaleTmp();
   } catch (e) {
     debugError('cache write', e);
+  }
+}
+
+/** A process killed mid-write leaves `cco-hud-*.tmp` behind; sweep old ones (runs once per fetch) */
+function cleanStaleTmp(): void {
+  const now = Date.now();
+  for (const name of fs.readdirSync(CACHE_DIR)) {
+    if (!name.startsWith('cco-hud-') || !name.endsWith('.tmp')) continue;
+    try {
+      const p = path.join(CACHE_DIR, name);
+      if (now - fs.statSync(p).mtimeMs > TMP_MAX_AGE_MS) fs.unlinkSync(p);
+    } catch {
+      /* raced with another process */
+    }
   }
 }
 

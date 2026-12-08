@@ -10,7 +10,7 @@ import { DEFAULT_CONFIG } from './types.js';
 import { COLORS, colorize } from './utils/colors.js';
 import { formatSessionDuration, formatSessionDurationMs } from './utils/formatters.js';
 import { resolveRateLimits } from './utils/rate-limits.js';
-import { resolvePlan } from './utils/plan.js';
+import { resolvePlan, accountId } from './utils/plan.js';
 import { claudeConfigDir } from './utils/paths.js';
 import { countConfigs } from './utils/config-counter.js';
 import { parseTranscript } from './utils/transcript.js';
@@ -96,7 +96,10 @@ async function loadConfig(): Promise<Config> {
 async function main(): Promise<void> {
   // Phase 1: Load config and read stdin in parallel
   const [config, stdin] = await Promise.all([loadConfig(), readStdin()]);
-  const { plan, known: planKnown } = await resolvePlan(config.plan);
+  const [{ plan, known: planKnown }, account] = await Promise.all([
+    resolvePlan(config.plan),
+    accountId(),
+  ]);
 
   if (!stdin) {
     console.log(colorize('⚠️ stdin', COLORS.yellow));
@@ -128,7 +131,7 @@ async function main(): Promise<void> {
     parseTranscript(validTranscriptPath),
     config.display?.showConfigCounts === true ? countConfigs(validCwd) : Promise.resolve(NO_CONFIG_COUNTS),
     getGitInfo(validCwd),
-    resolveRateLimits(stdin, plan, config.cache.ttlSeconds),
+    resolveRateLimits(stdin, plan, config.cache.ttlSeconds, account),
   ]);
 
   // Native duration (cost.total_duration_ms) vs transcript-based

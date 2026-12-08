@@ -17,25 +17,38 @@ export async function resolvePlan(
   if (setting === 'max200') return { plan: 'ultra', known: true };
   if (setting && (PLANS as string[]).includes(setting)) return { plan: setting as Plan, known: true };
   // 'auto', missing or unknown (typo) → detect from the account
-  const detected = await detectPlan();
+  const detected = planFromAccount(await loadAccount());
   // Unknown account: behave like Max (show whatever limits exist) but don't label it
   return detected ? { plan: detected, known: true } : { plan: 'max', known: false };
 }
 
 interface OAuthAccount {
+  accountUuid?: string;
   planDisplayName?: string | null;
   organizationType?: string | null;
   organizationRateLimitTier?: string | null;
 }
 
-async function detectPlan(): Promise<Plan | null> {
-  try {
-    const state = JSON.parse(await readFile(claudeStatePath(), 'utf-8'));
-    return planFromAccount(state?.oauthAccount);
-  } catch (e) {
-    debugError('plan detect', e);
-    return null;
-  }
+let accountPromise: Promise<OAuthAccount | undefined> | null = null;
+
+/** Logged-in account from .claude.json (read once per render) */
+function loadAccount(): Promise<OAuthAccount | undefined> {
+  accountPromise ??= readFile(claudeStatePath(), 'utf-8')
+    .then((raw) => JSON.parse(raw)?.oauthAccount ?? undefined)
+    .catch((e) => {
+      debugError('account read', e);
+      return undefined;
+    });
+  return accountPromise;
+}
+
+/**
+ * Stable account id used to tag the usage cache. Config dirs can be copied or synced
+ * from another account (e.g. profile tools copying ~/.claude), so the directory alone
+ * doesn't prove whose data a file holds. '' when unknown.
+ */
+export async function accountId(): Promise<string> {
+  return (await loadAccount())?.accountUuid ?? '';
 }
 
 export function planFromAccount(acc: OAuthAccount | undefined): Plan | null {
