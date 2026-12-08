@@ -2,12 +2,7 @@
 
 Claude Code 상태줄(statusLine) 플러그인. 한도·컨텍스트·프로젝트·진행 중인 작업을 터미널 하단 몇 줄로 보여준다.
 
-```
-Max │ Fable 5.1 (H) θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 5시간: 29% (2시54분) │ 7일: 74% (1일18시 · 일 15:00) · Fable: 76%
-▸ cco-hud 세션 이름… ⎇ master* ↑1 │ ⏱ 56m │ $11.0 │ +38 −0
-◐ Bash: 테스트 실행… │ ✓ Bash×17 · Write×2
-◐ general-purpose “데이터 계층 구현” 3m07s
-```
+![cco-hud 상태줄](assets/screenshot.png)
 
 [claude-ultimate-hud](https://github.com/hadamyeedady12-dev/claude-ultimate-hud) 1.6.0 을 포크해 만든 개인용 버전이다. 원본과 다른 점은 [원본 대비 변경](#원본-대비-변경) 참고.
 
