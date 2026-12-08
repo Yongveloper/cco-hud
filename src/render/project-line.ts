@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { RenderContext, Translations } from '../types.js';
 import { COLORS, SEP, SEP_INNER, colorize, dim, cyan, yellow } from '../utils/colors.js';
-import { truncateVisual } from '../utils/formatters.js';
+import { truncateVisual, formatCostUsd } from '../utils/formatters.js';
 import { SESSION_NAME_MAX_WIDTH, TRIM } from '../constants.js';
 
 export function renderProjectLine(ctx: RenderContext, t: Translations): string {
@@ -19,7 +19,17 @@ export function renderProjectLine(ctx: RenderContext, t: Translations): string {
     parts.push(dim(`⏱ ${ctx.sessionDuration}`));
   }
 
+  const cost = renderCost(ctx);
+  if (cost) parts.push(cost);
+
   return parts.join(SEP);
+}
+
+/** Session cost sits with the other session stats; enterprise shows it on line 1 instead */
+function renderCost(ctx: RenderContext): string | null {
+  if (ctx.plan === 'enterprise') return null;
+  if (ctx.config.display?.showCost === false || ctx.trim >= TRIM.COST) return null;
+  return dim(formatCostUsd(ctx.stdin.cost.total_cost_usd));
 }
 
 function resolveProjectName(ctx: RenderContext): string {

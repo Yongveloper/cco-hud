@@ -46,15 +46,17 @@ export async function fetchUsageLimits(ttlSeconds = 60): Promise<UsageLimits | n
   try {
     cleanStaleLock();
     lockFd = fs.openSync(LOCK_FILE, 'wx');
+    fs.writeSync(lockFd, String(process.pid));
   } catch {
-    debugTrace('api', 'lock contention, waiting');
-    await waitForLock();
+    // Another render is fetching: show the previous value now instead of blocking the line
     const stale = loadFileCache(STALE_CACHE_MAX_AGE_S);
     if (stale) {
-      debugTrace('api', 'stale fallback after lock wait');
+      debugTrace('api', 'lock contention, stale cache');
       return stale;
     }
-    return null;
+    debugTrace('api', 'lock contention, no cache, waiting');
+    await waitForLock();
+    return loadFileCache(STALE_CACHE_MAX_AGE_S);
   }
 
   try {
@@ -254,15 +256,28 @@ function clearNegativeCache(): void {
 
 // --- Stampede lock ---
 
+/** Lock is stale when its owner PID is gone (killed mid-fetch) or it is older than LOCK_STALE_S */
 function cleanStaleLock(): void {
   try {
     const stat = fs.statSync(LOCK_FILE);
-    if (Date.now() - stat.mtimeMs > LOCK_STALE_S * 1000) {
+    const pid = parseInt(fs.readFileSync(LOCK_FILE, 'utf-8'), 10);
+    const ownerDead = pid > 0 && !isAlive(pid);
+    if (ownerDead || Date.now() - stat.mtimeMs > LOCK_STALE_S * 1000) {
       fs.unlinkSync(LOCK_FILE);
       debugTrace('api', 'removed stale lock');
     }
   } catch {
     /* lock doesn't exist */
+  }
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    // EPERM = exists but owned by someone else
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
 

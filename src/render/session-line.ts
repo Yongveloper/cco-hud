@@ -14,6 +14,7 @@ import {
   formatTokens,
   formatTimeRemaining,
   formatDaysRemaining,
+  formatCostUsd,
   formatResetDay,
   shortenModelName,
 } from '../utils/formatters.js';
@@ -42,9 +43,6 @@ export function renderSessionLine(ctx: RenderContext, t: Translations): string {
 
   parts.push(...renderRateLimitGroups(ctx, t));
 
-  const cost = renderCost(ctx);
-  if (cost) parts.push(cost);
-
   return parts.join(SEP);
 }
 
@@ -69,22 +67,29 @@ const PLAN_LABEL: Record<Plan, string> = {
 
 /** `Ultra │ Fable 5.1 (H)` — plan first so the account in use is obvious when switching */
 function renderModelGroup(ctx: RenderContext, t: Translations): string {
-  const model = colorize(shortenModelName(ctx.stdin.model.display_name), COLORS.cyan);
-  const badges = ctx.config.display?.showBadges !== false && ctx.trim < TRIM.BADGES ? renderBadges(ctx, t) : [];
-  const group = [model, ...badges].join(' ');
+  const showBadges = ctx.config.display?.showBadges !== false;
+  const items = [colorize(shortenModelName(ctx.stdin.model.display_name), COLORS.cyan)];
+  // Effort is part of the model (`Opus 5.5 (H)`), so it outlives the other badges when narrow
+  const effort = showBadges && ctx.trim < TRIM.EFFORT ? renderEffort(ctx) : null;
+  if (effort) items.push(effort);
+  if (showBadges && ctx.trim < TRIM.BADGES) items.push(...renderBadges(ctx, t));
+  const group = items.join(' ');
   if (!ctx.planKnown || ctx.config.display?.showPlan === false) return group;
   return colorize(PLAN_LABEL[ctx.plan], COLORS.magenta) + SEP + group;
+}
+
+function renderEffort(ctx: RenderContext): string | null {
+  const level = ctx.stdin.effort?.level;
+  if (!level) return null;
+  const abbr = EFFORT_ABBR[level] ?? level.slice(0, 2).toUpperCase();
+  // Same cyan as the model: `Opus 5.5 (H)` reads as one unit
+  return colorize(`(${abbr})`, COLORS.cyan);
 }
 
 function renderBadges(ctx: RenderContext, t: Translations): string[] {
   const { stdin } = ctx;
   const badges: string[] = [];
 
-  if (stdin.effort?.level) {
-    const abbr = EFFORT_ABBR[stdin.effort.level] ?? stdin.effort.level.slice(0, 2).toUpperCase();
-    // Same cyan as the model: `Opus 5.5 (H)` reads as one unit
-    badges.push(colorize(`(${abbr})`, COLORS.cyan));
-  }
   if (stdin.fast_mode) badges.push(dim('fast'));
   if (stdin.thinking?.enabled) badges.push(dim('θ'));
   if (stdin.prompt_cache?.hit_ratio != null) {
@@ -163,13 +168,14 @@ function renderLimit(label: string, limit: RateLimitInfo): string {
 
 /** ` (49분)` — dimmed while the limit has headroom so the binding one stands out */
 function renderReset(text: string, limit: RateLimitInfo): string {
-  const relaxed = limit.is_active !== true && limit.utilization < COLOR_THRESHOLD_WARNING;
+  // Same rounding/threshold as the green pct (getColorForPercent): green ⇔ dimmed reset
+  const relaxed = limit.is_active !== true && Math.round(limit.utilization) <= COLOR_THRESHOLD_WARNING;
   return ` ${relaxed ? dim(`(${text})`) : `(${text})`}`;
 }
 
 function renderBurnWarning(hitsLimitAt: string | undefined, ctx: RenderContext, t: Translations): string {
   if (!hitsLimitAt) return '';
-  const eta = formatTimeRemaining(hitsLimitAt, t, ctx.now);
+  const eta = formatDaysRemaining(hitsLimitAt, t, ctx.now); // `2일4시`, or `4시20분` under a day
   return ` ${colorize(`⚠ ${t.labels.limitIn} ${eta}`, COLORS.yellow)}`;
 }
 
@@ -196,6 +202,8 @@ function renderSevenDay(ctx: RenderContext, t: Translations): string | null {
       if (day) reset += ` · ${day}`;
       text += renderReset(reset, seven_day);
     }
+    // Burn ETA belongs to the 7d item, not after Fable/Sonnet
+    text += renderBurnWarning(limits.burn?.seven_day?.hitsLimitAt, ctx, t);
     items.push(text);
   }
 
@@ -205,7 +213,7 @@ function renderSevenDay(ctx: RenderContext, t: Translations): string | null {
   }
 
   if (items.length === 0) return null;
-  return items.join(SEP_INNER) + renderBurnWarning(limits.burn?.seven_day?.hitsLimitAt, ctx, t);
+  return items.join(SEP_INNER);
 }
 
 function renderRateLimitGroups(ctx: RenderContext, t: Translations): string[] {
@@ -226,18 +234,4 @@ function renderRateLimitGroups(ctx: RenderContext, t: Translations): string[] {
   if (weekly) groups.push(weekly);
 
   return groups;
-}
-
-// --- cost -----------------------------------------------------------------
-
-function formatCostUsd(cost: number): string {
-  if (cost >= 100) return `$${Math.round(cost)}`;
-  if (cost >= 10) return `$${cost.toFixed(1)}`;
-  return `$${cost.toFixed(2)}`;
-}
-
-function renderCost(ctx: RenderContext): string | null {
-  if (ctx.plan === 'enterprise') return null; // already shown in place of limits
-  if (ctx.config.display?.showCost === false || ctx.trim >= TRIM.COST) return null;
-  return dim(formatCostUsd(ctx.stdin.cost.total_cost_usd));
 }

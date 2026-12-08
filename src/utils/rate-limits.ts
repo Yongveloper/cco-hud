@@ -17,6 +17,9 @@ const historyFile = () => path.join(claudeConfigDir(), 'cco-hud-usage-history.js
 const SAMPLE_MIN_INTERVAL_MS = 60_000;
 const HISTORY_RETENTION_MS = 6 * 60 * 60_000;
 const BURN_MIN_SPAN_MS = 5 * 60_000;
+/** resets_at within this distance = same window (API and native differ by sub-seconds) */
+const SAME_WINDOW_MS = 2 * 60_000;
+const TMP_MAX_AGE_MS = 60_000;
 export const FIVE_HOUR_MS = 5 * 60 * 60_000;
 export const SEVEN_DAY_MS = 7 * 24 * 60 * 60_000;
 
@@ -48,8 +51,9 @@ export async function resolveRateLimits(
 
     if (!native && !api) return null;
 
-    const merged = merge(native, api);
-    merged.burn = computeBurnAll(merged, Date.now());
+    const now = Date.now();
+    const merged = merge(native, api, now);
+    merged.burn = computeBurnAll(merged, now);
     return merged;
   } catch (e) {
     debugError('rate-limits', e);
@@ -78,31 +82,58 @@ function mapNative(l: StdinRateLimit | undefined): RateLimitInfo | undefined {
 
 // --- Merge ---
 
-function merge(native: UsageLimits | null, api: UsageLimits | null): UsageLimits {
-  if (native && !api) return native;
-  if (!native && api) return { ...api, source: 'api' };
-  const n = native as UsageLimits;
-  const a = api as UsageLimits;
+function merge(native: UsageLimits | null, api: UsageLimits | null, now: number): UsageLimits {
+  const n = native ?? undefined;
+  const a = api ?? undefined;
   return {
-    five_hour: a.no_session ? undefined : mergeInfo(n.five_hour, a.five_hour),
-    seven_day: mergeInfo(n.seven_day, a.seven_day),
-    seven_day_sonnet: a.seven_day_sonnet,
-    seven_day_scoped: a.seven_day_scoped,
-    no_session: a.no_session,
-    source: 'merged',
+    five_hour: a?.no_session ? undefined : mergeInfo(n?.five_hour, a?.five_hour, now),
+    seven_day: mergeInfo(n?.seven_day, a?.seven_day, now),
+    seven_day_sonnet: mergeInfo(undefined, a?.seven_day_sonnet, now),
+    seven_day_scoped: a?.seven_day_scoped && {
+      ...mergeInfo(undefined, a.seven_day_scoped, now)!,
+      model: a.seven_day_scoped.model,
+    },
+    no_session: a?.no_session,
+    source: n && a ? 'merged' : n ? 'native' : 'api',
   };
 }
 
-/** Native wins for utilization/resets_at; API supplies is_active/severity. */
+const resetMs = (i: RateLimitInfo): number => (i.resets_at ? Date.parse(i.resets_at) : NaN);
+
+/** Window already rolled over: the value belongs to the previous window */
+function isExpired(i: RateLimitInfo, now: number): boolean {
+  const r = resetMs(i);
+  return Number.isFinite(r) && r <= now;
+}
+
+/**
+ * Native stdin can be stale (an idle session keeps its last value), so neither source
+ * simply wins:
+ * - values past their reset are dropped; if nothing live is left the limit reads 0%
+ * - same window → the higher utilization (usage only grows inside a window)
+ * - different windows → the later window
+ * API adds is_active/severity when it describes the chosen window.
+ */
 function mergeInfo(
   native: RateLimitInfo | undefined,
   api: RateLimitInfo | undefined,
+  now: number,
 ): RateLimitInfo | undefined {
-  if (!native) return api;
-  const out: RateLimitInfo = { ...native };
-  if (api?.is_active !== undefined) out.is_active = api.is_active;
-  if (api?.severity !== undefined) out.severity = api.severity;
-  if (out.resets_at === undefined && api?.resets_at !== undefined) out.resets_at = api.resets_at;
+  const n = native && !isExpired(native, now) ? native : undefined;
+  const a = api && !isExpired(api, now) ? api : undefined;
+  if (!n && !a) return native || api ? { utilization: 0 } : undefined;
+  if (!n) return a;
+  if (!a) return n;
+
+  const nr = resetMs(n);
+  const ar = resetMs(a);
+  if (Number.isFinite(nr) && Number.isFinite(ar) && Math.abs(nr - ar) > SAME_WINDOW_MS) {
+    return nr > ar ? n : a;
+  }
+  const out: RateLimitInfo = { ...n, utilization: Math.max(n.utilization, a.utilization) };
+  if (a.is_active !== undefined) out.is_active = a.is_active;
+  if (a.severity !== undefined) out.severity = a.severity;
+  if (out.resets_at === undefined && a.resets_at !== undefined) out.resets_at = a.resets_at;
   return out;
 }
 
@@ -127,6 +158,8 @@ function computeBurnAll(limits: UsageLimits, nowMs: number): UsageLimits['burn']
 /**
  * Pure linear burn estimate.
  * Only samples inside the current window (t >= resets_at - windowMs) count.
+ * Values are a running max: usage can't drop inside a window, so dips are stale readings
+ * (e.g. another session's old native value) and must not create a fake slope.
  * Needs >= 2 samples spanning >= 5 minutes. hitsLimitAt only set when before resets_at.
  */
 export function computeBurn(
@@ -150,8 +183,9 @@ export function computeBurn(
   const spanMs = last.t - first.t;
   if (spanMs < BURN_MIN_SPAN_MS) return undefined;
 
+  const peak = pts.reduce((m, p) => Math.max(m, p[key] as number), -Infinity);
   const hours = spanMs / 3_600_000;
-  const ratePerHour = ((last[key] as number) - (first[key] as number)) / hours;
+  const ratePerHour = (peak - (first[key] as number)) / hours;
   const est: BurnEstimate = { ratePerHour };
 
   if (ratePerHour > 0 && current < 100) {
@@ -163,7 +197,7 @@ export function computeBurn(
   return est;
 }
 
-// --- Sample history (~/.claude/cco-hud-usage-history.json) ---
+// --- Sample history (<config dir>/cco-hud-usage-history.json) ---
 
 function updateHistory(limits: UsageLimits, nowMs: number): UsageSample[] {
   let samples = loadHistory();
@@ -201,7 +235,22 @@ function saveHistory(samples: UsageSample[]): void {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(samples), { mode: 0o600 });
     fs.renameSync(tmp, file);
+    cleanStaleTmp(dir);
   } catch (e) {
     debugError('usage history write', e);
+  }
+}
+
+/** A process killed mid-write leaves `cco-hud-*.tmp` behind; sweep old ones (runs ≤ 1/min) */
+function cleanStaleTmp(dir: string): void {
+  const now = Date.now();
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.startsWith('cco-hud-') || !name.endsWith('.tmp')) continue;
+    try {
+      const p = path.join(dir, name);
+      if (now - fs.statSync(p).mtimeMs > TMP_MAX_AGE_MS) fs.unlinkSync(p);
+    } catch {
+      /* raced with another process */
+    }
   }
 }

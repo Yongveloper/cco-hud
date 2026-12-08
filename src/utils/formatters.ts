@@ -11,11 +11,18 @@ export function formatCost(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
+/** `$6.13` / `$11.0` / `$123` */
+export function formatCostUsd(cost: number): string {
+  if (cost >= 100) return `$${Math.round(cost)}`;
+  if (cost >= 10) return `$${cost.toFixed(1)}`;
+  return `$${cost.toFixed(2)}`;
+}
+
 export function formatTimeRemaining(resetAt: string, t: Translations, now = Date.now()): string {
   const resetTime = new Date(resetAt).getTime();
   const diffMs = resetTime - now;
 
-  if (diffMs <= 0) return '0m';
+  if (diffMs <= 0) return `0${t.time.shortMinutes}`;
 
   const hours = Math.floor(diffMs / (1000 * 60 * 60));
   const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
@@ -36,7 +43,7 @@ export function formatDaysRemaining(resetAt: string, t: Translations, now = Date
 }
 
 /**
- * Reset moment as local weekday + time, like the web usage page: `일 15시` / `Sun 15:00`.
+ * Reset moment as local weekday + time, like the web usage page: `일 15:00` / `Sun 15:00`.
  * null under one day — the countdown alone is clear then.
  */
 export function formatResetDay(resetAt: string, t: Translations, now = Date.now()): string | null {
@@ -47,9 +54,8 @@ export function formatResetDay(resetAt: string, t: Translations, now = Date.now(
   const day = t.time.weekdays[d.getDay()];
   const h = d.getHours();
   const m = d.getMinutes();
-  const mm = String(m).padStart(2, '0');
-  if (t.time.shortHours === '시') return m === 0 ? `${day} ${h}시` : `${day} ${h}:${mm}`;
-  return `${day} ${h}:${mm}`;
+  // Clock time as H:MM (not `15시`) so it can't be read as the `4일23시` countdown next to it
+  return `${day} ${h}:${String(m).padStart(2, '0')}`;
 }
 
 export function formatSessionDuration(sessionStart?: Date, now: () => number = () => Date.now()): string {

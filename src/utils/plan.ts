@@ -3,6 +3,8 @@ import type { Plan, PlanSetting } from '../types.js';
 import { claudeStatePath } from './paths.js';
 import { debugError } from './errors.js';
 
+const PLANS: Plan[] = ['pro', 'max', 'ultra', 'team', 'enterprise'];
+
 /**
  * Explicit config wins; 'auto' reads the logged-in account's plan. `known` = false when
  * detection failed and the fallback is used.
@@ -13,7 +15,8 @@ export async function resolvePlan(
 ): Promise<{ plan: Plan; known: boolean }> {
   if (setting === 'max100') return { plan: 'max', known: true };
   if (setting === 'max200') return { plan: 'ultra', known: true };
-  if (setting && setting !== 'auto') return { plan: setting, known: true };
+  if (setting && (PLANS as string[]).includes(setting)) return { plan: setting as Plan, known: true };
+  // 'auto', missing or unknown (typo) → detect from the account
   const detected = await detectPlan();
   // Unknown account: behave like Max (show whatever limits exist) but don't label it
   return detected ? { plan: detected, known: true } : { plan: 'max', known: false };
