@@ -10,6 +10,7 @@ import { DEFAULT_CONFIG } from './types.js';
 import { COLORS, colorize } from './utils/colors.js';
 import { formatSessionDuration, formatSessionDurationMs } from './utils/formatters.js';
 import { resolveRateLimits } from './utils/rate-limits.js';
+import { resolvePlan } from './utils/plan.js';
 import { countConfigs } from './utils/config-counter.js';
 import { parseTranscript } from './utils/transcript.js';
 import { getGitInfo } from './utils/git.js';
@@ -91,6 +92,7 @@ async function loadConfig(): Promise<Config> {
 async function main(): Promise<void> {
   // Phase 1: Load config and read stdin in parallel
   const [config, stdin] = await Promise.all([loadConfig(), readStdin()]);
+  const plan = await resolvePlan(config.plan);
 
   if (!stdin) {
     console.log(colorize('⚠️ stdin', COLORS.yellow));
@@ -122,7 +124,7 @@ async function main(): Promise<void> {
     parseTranscript(validTranscriptPath),
     countConfigs(validCwd),
     getGitInfo(validCwd),
-    resolveRateLimits(stdin, config),
+    resolveRateLimits(stdin, plan, config.cache.ttlSeconds),
   ]);
 
   // Native duration (cost.total_duration_ms) vs transcript-based
@@ -136,6 +138,7 @@ async function main(): Promise<void> {
   const ctx: RenderContext = {
     stdin,
     config,
+    plan,
     transcript,
     configCounts,
     gitInfo,

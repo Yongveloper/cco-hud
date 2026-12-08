@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { UsageLimits, RateLimitInfo } from '../types.js';
 import { getCredentials } from './credentials.js';
 import { debugError, debugTrace } from './errors.js';
+import { claudeConfigDir } from './paths.js';
 import {
   API_TIMEOUT_MS,
   STALE_CACHE_MAX_AGE_S,
@@ -13,7 +13,8 @@ import {
   LOCK_WAIT_MS,
 } from '../constants.js';
 
-const CACHE_DIR = path.join(os.homedir(), '.claude');
+// Per account: cache/lock live in the account's config dir ($CLAUDE_CONFIG_DIR or ~/.claude)
+const CACHE_DIR = claudeConfigDir();
 const CACHE_FILE = path.join(CACHE_DIR, 'cco-hud-cache.json');
 const NEGATIVE_CACHE_FILE = path.join(CACHE_DIR, 'cco-hud-ncache.json');
 const LOCK_FILE = path.join(CACHE_DIR, 'cco-hud-usage.lock');
@@ -140,11 +141,15 @@ async function doFetch(): Promise<UsageLimits | null> {
 
 function extractLimits(data: Record<string, unknown>): UsageLimits {
   const limits = Array.isArray(data.limits) ? (data.limits as LimitEntry[]) : [];
+  const session = findLimit(limits, 'session');
+  // Server decides whether the 5h limit applies (verified Ultra: no session entry)
+  const noSession = limits.length > 0 && !session;
   return {
-    five_hour: withMeta(data.five_hour as RateLimitInfo | undefined, findLimit(limits, 'session')),
+    five_hour: noSession ? undefined : withMeta(data.five_hour as RateLimitInfo | undefined, session),
     seven_day: withMeta(data.seven_day as RateLimitInfo | undefined, findLimit(limits, 'weekly_all')),
     seven_day_sonnet: (data.seven_day_sonnet as UsageLimits['seven_day_sonnet']) ?? undefined,
     seven_day_scoped: extractScopedLimit(limits),
+    ...(noSession && { no_session: true }),
     source: 'api',
   };
 }

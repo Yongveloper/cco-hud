@@ -76,9 +76,15 @@ export interface StdinInput {
 // Config (~/.claude/cco-hud.local.json)
 // ---------------------------------------------------------------------------
 
+/** Resolved subscription plan of the logged-in account */
+export type Plan = 'pro' | 'max' | 'ultra' | 'team' | 'enterprise';
+
+/** 'auto' = detect per account; max100/max200 = legacy names (→ max / ultra) */
+export type PlanSetting = 'auto' | Plan | 'max100' | 'max200';
+
 export interface Config {
   language: 'en' | 'ko' | 'auto';
-  plan: 'pro' | 'max100' | 'max200' | 'enterprise';
+  plan: PlanSetting;
   cache: {
     ttlSeconds: number;
   };
@@ -97,7 +103,7 @@ export interface Config {
 
 export const DEFAULT_CONFIG: Config = {
   language: 'ko',
-  plan: 'max100',
+  plan: 'auto',
   cache: {
     ttlSeconds: 300,
   },
@@ -132,6 +138,11 @@ export interface UsageLimits {
   seven_day_sonnet?: RateLimitInfo;
   /** Model-scoped weekly limit from usage API limits[] (e.g. Fable) */
   seven_day_scoped?: RateLimitInfo & { model: string };
+  /**
+   * Usage API lists limits[] without a 'session' entry → this account has no 5h limit
+   * (e.g. verified Ultra). Native five_hour is then ignored.
+   */
+  no_session?: boolean;
   burn?: {
     five_hour?: BurnEstimate;
     seven_day?: BurnEstimate;
@@ -196,6 +207,8 @@ export interface TranscriptData {
 export interface RenderContext {
   stdin: StdinInput;
   config: Config;
+  /** Plan of the logged-in account (config.plan resolved) */
+  plan: Plan;
   transcript: TranscriptData;
   configCounts: ConfigCounts;
   gitInfo?: GitInfo;

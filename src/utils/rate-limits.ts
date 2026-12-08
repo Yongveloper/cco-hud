@@ -1,18 +1,19 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type {
   StdinInput,
   StdinRateLimit,
-  Config,
+  Plan,
   UsageLimits,
   RateLimitInfo,
   BurnEstimate,
 } from '../types.js';
 import { fetchUsageLimits } from './api-client.js';
 import { debugError } from './errors.js';
+import { claudeConfigDir } from './paths.js';
 
-const HISTORY_FILE = path.join(os.homedir(), '.claude', 'cco-hud-usage-history.json');
+// Per account: lives in the account's config dir so samples never mix across accounts
+const historyFile = () => path.join(claudeConfigDir(), 'cco-hud-usage-history.json');
 const SAMPLE_MIN_INTERVAL_MS = 60_000;
 const HISTORY_RETENTION_MS = 6 * 60 * 60_000;
 const BURN_MIN_SPAN_MS = 5 * 60_000;
@@ -30,15 +31,16 @@ type BurnKey = 'five_hour' | 'seven_day';
 
 export async function resolveRateLimits(
   stdin: StdinInput,
-  config: Config,
+  plan: Plan,
+  ttlSeconds: number,
 ): Promise<UsageLimits | null> {
   try {
     const native = fromNative(stdin.rate_limits);
 
     let api: UsageLimits | null = null;
-    if (config.plan !== 'pro') {
+    if (plan !== 'pro') {
       try {
-        api = await fetchUsageLimits(config.cache.ttlSeconds);
+        api = await fetchUsageLimits(ttlSeconds);
       } catch (e) {
         debugError('rate-limits api', e);
       }
@@ -82,10 +84,11 @@ function merge(native: UsageLimits | null, api: UsageLimits | null): UsageLimits
   const n = native as UsageLimits;
   const a = api as UsageLimits;
   return {
-    five_hour: mergeInfo(n.five_hour, a.five_hour),
+    five_hour: a.no_session ? undefined : mergeInfo(n.five_hour, a.five_hour),
     seven_day: mergeInfo(n.seven_day, a.seven_day),
     seven_day_sonnet: a.seven_day_sonnet,
     seven_day_scoped: a.seven_day_scoped,
+    no_session: a.no_session,
     source: 'merged',
   };
 }
@@ -180,7 +183,7 @@ function updateHistory(limits: UsageLimits, nowMs: number): UsageSample[] {
 
 function loadHistory(): UsageSample[] {
   try {
-    const raw = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf-8'));
+    const raw = JSON.parse(fs.readFileSync(historyFile(), 'utf-8'));
     if (!Array.isArray(raw)) return [];
     return raw.filter(
       (s): s is UsageSample => s && typeof s.t === 'number' && Number.isFinite(s.t),
@@ -192,11 +195,12 @@ function loadHistory(): UsageSample[] {
 
 function saveHistory(samples: UsageSample[]): void {
   try {
-    const dir = path.dirname(HISTORY_FILE);
+    const file = historyFile();
+    const dir = path.dirname(file);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const tmp = `${HISTORY_FILE}.${process.pid}.tmp`;
+    const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(samples), { mode: 0o600 });
-    fs.renameSync(tmp, HISTORY_FILE);
+    fs.renameSync(tmp, file);
   } catch (e) {
     debugError('usage history write', e);
   }

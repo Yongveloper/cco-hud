@@ -59,10 +59,11 @@ claude plugin install cco-hud@cco-hud
 
 ```json
 {
-  "language": "ko",
-  "plan": "max200"
+  "language": "ko"
 }
 ```
+
+플랜은 로그인한 계정에서 자동으로 읽는다(`plan: "auto"`). 계정을 여러 개 쓰면 계정마다 따로 판별된다.
 
 Claude Code를 재시작하면 하단에 상태줄이 뜬다.
 
@@ -75,7 +76,7 @@ Claude Code를 재시작하면 하단에 상태줄이 뜬다.
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `language` | `"ko"` | `"ko"` / `"en"` / `"auto"` (시스템 로케일 따름) |
-| `plan` | `"max100"` | `"pro"` / `"max100"` / `"max200"` / `"enterprise"`. 7일 한도 표시 여부와 비용 표시 방식이 달라진다 |
+| `plan` | `"auto"` | `"auto"` 면 계정의 `.claude.json` (`oauthAccount`)에서 판별. 고정하려면 `"pro"` / `"max"` / `"ultra"` / `"team"` / `"enterprise"`. 예전 이름 `"max100"` → max, `"max200"` → ultra 로 읽는다 |
 | `cache.ttlSeconds` | `300` | 사용량 API 재조회 주기(초). 짧을수록 Fable 한도가 자주 갱신되지만 API 호출이 늘어난다 |
 | `display.showTools` | `true` | 3행 도구 활동 |
 | `display.showAgents` | `true` | 서브에이전트 목록 |
@@ -90,7 +91,7 @@ Claude Code를 재시작하면 하단에 상태줄이 뜬다.
 ```json
 {
   "language": "ko",
-  "plan": "max200",
+  "plan": "auto",
   "cache": { "ttlSeconds": 60 },
   "display": {
     "showTools": true, "showAgents": true, "showTodos": true, "showStats": true,
@@ -164,6 +165,18 @@ Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 
 
 ## 동작 방식
 
+**플랜별 한도 표시** (2026-12 기준 구독제)
+
+| 플랜 | 5시간 | 7일 · Fable |
+|---|---|---|
+| Pro | 표시 | 7일 표시 (API 미호출이라 Fable 없음) |
+| Max ($100) | 표시 | 표시 |
+| Ultra ($200, 구 Max 20x) | 인증 전 임시 한도가 있으면 표시, 인증되면 자동 숨김 (사용량 API의 `session` 한도 유무를 따름 — 웹 설정 › 사용량의 "현재 세션"과 같음) | 표시 |
+| Team | 표시 | 표시 |
+| Enterprise | 비용 + 5시간 | — |
+
+**계정별 분리** — `CLAUDE_CONFIG_DIR` 로 계정을 나눠 쓰면(프로필 등) 토큰(키체인 `Claude Code-credentials-<해시>`), API 캐시, 사용률 히스토리가 그 디렉터리 기준으로 따로 저장된다. 설정 파일 `~/.claude/cco-hud.local.json` 은 모든 계정이 공유한다.
+
 **자동 축약** — 행이 터미널 폭을 넘으면 우선순위가 낮은 항목부터 하나씩 빼고 다시 그린다. 폭이 좁아져도 `5시간: 29% (2시54분) │ 7일: 74%` 는 마지막까지 남는다.
 
 - 1행 제거 순서: 배지 → 토큰 수 → 바 축소(6칸) → 비용 → 7일 리셋 시간 → Fable/소넷
@@ -174,11 +187,11 @@ Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 
 | 정보 | 출처 |
 |---|---|
 | 5시간·7일 한도, 컨텍스트, 비용, 배지, PR, worktree | Claude Code가 상태줄에 넘겨주는 stdin JSON |
-| 모델별 주간 한도(Fable), 병목 한도 여부 | `api.anthropic.com/api/oauth/usage`. 토큰은 `~/.claude/.credentials.json` 에서 읽는다. `plan: pro` 면 호출하지 않음 |
-| 소진 속도 예측 | `~/.claude/cco-hud-usage-history.json` 에 6시간치 사용률 샘플을 쌓고, 현재 윈도우 안의 샘플로 선형 추정 |
+| 모델별 주간 한도(Fable), 병목 한도 여부 | `api.anthropic.com/api/oauth/usage`. 토큰은 계정의 키체인 항목(macOS) 또는 `<config dir>/.credentials.json` 에서 읽는다. Pro 면 호출하지 않음 |
+| 소진 속도 예측 | `<config dir>/cco-hud-usage-history.json` 에 6시간치 사용률 샘플을 쌓고, 현재 윈도우 안의 샘플로 선형 추정 |
 | 도구·에이전트·할 일 | 세션 트랜스크립트(`.jsonl`) 증분 파싱 |
 
-캐시 파일은 모두 `~/.claude/cco-hud-*.json`. 지워도 다음 렌더에 다시 만들어진다.
+캐시 파일은 모두 `<config dir>/cco-hud-*.json` (`<config dir>` = `$CLAUDE_CONFIG_DIR`, 없으면 `~/.claude`). 지워도 다음 렌더에 다시 만들어진다.
 
 ---
 
@@ -191,13 +204,13 @@ Fable 5.1 e:hi θ 캐시 98% │ ████░░░░░░ 40% 402K/1M │ 
 stdin에 `rate_limits` 가 없고 API도 실패한 상태. Claude Code 2.1.251 이상인지, `claude login` 상태인지 확인.
 
 **Fable 한도가 안 나온다**
-`plan` 이 `max100`/`max200` 이어야 한다. `pro` 는 7일 그룹 자체를 표시하지 않는다.
+Pro 는 사용량 API를 호출하지 않아 Fable 한도가 없다. 플랜이 잘못 잡혔다면 `plan` 을 직접 지정한다.
 
 **카운트다운이 갱신되지 않는다**
 `statusLine.refreshInterval` 이 빠져 있다. 없으면 새 메시지가 올 때만 다시 그린다.
 
 **`⚠ 한도까지 …` 가 비정상적으로 짧게 나온다**
-픽스처로 테스트 실행을 섞으면 히스토리가 오염된다. `rm ~/.claude/cco-hud-usage-history.json` 후 5분 이상 두면 정상화.
+픽스처로 테스트 실행을 섞으면 히스토리가 오염된다. `rm <config dir>/cco-hud-usage-history.json` 후 5분 이상 두면 정상화.
 
 **플러그인을 업데이트했는데 그대로다**
 `claude plugin update` 는 버전이 같으면 갱신하지 않는다. 최신 버전 디렉터리가 `~/.claude/plugins/cache/cco-hud/cco-hud/` 아래에 있는지 확인하고 Claude Code를 재시작한다.

@@ -185,10 +185,9 @@ function renderSevenDay(ctx: RenderContext, t: Translations): string | null {
 
 function renderRateLimitGroups(ctx: RenderContext, t: Translations): string[] {
   const limits = ctx.rateLimits;
-  const isEnterprise = ctx.config.plan === 'enterprise';
   const groups: string[] = [];
 
-  if (isEnterprise) {
+  if (ctx.plan === 'enterprise') {
     groups.push(`${t.labels.cost}: ${colorize(formatCostUsd(ctx.stdin.cost.total_cost_usd), COLORS.cyan)}`);
     if (limits?.five_hour) groups.push(renderFiveHour(limits.five_hour, ctx, t));
     return groups;
@@ -198,11 +197,8 @@ function renderRateLimitGroups(ctx: RenderContext, t: Translations): string[] {
 
   if (limits.five_hour) groups.push(renderFiveHour(limits.five_hour, ctx, t));
 
-  const isMaxPlan = ctx.config.plan === 'max100' || ctx.config.plan === 'max200';
-  if (isMaxPlan) {
-    const weekly = renderSevenDay(ctx, t);
-    if (weekly) groups.push(weekly);
-  }
+  const weekly = renderSevenDay(ctx, t);
+  if (weekly) groups.push(weekly);
 
   return groups;
 }
@@ -216,7 +212,7 @@ function formatCostUsd(cost: number): string {
 }
 
 function renderCost(ctx: RenderContext): string | null {
-  if (ctx.config.plan === 'enterprise') return null; // already shown in place of limits
+  if (ctx.plan === 'enterprise') return null; // already shown in place of limits
   if (ctx.config.display?.showCost === false || ctx.trim >= TRIM.COST) return null;
   return dim(formatCostUsd(ctx.stdin.cost.total_cost_usd));
 }

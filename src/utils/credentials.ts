@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { debugError, debugTrace } from './errors.js';
+import { claudeConfigDir, keychainService } from './paths.js';
 import { execFileAsync } from './exec.js';
 import { EXEC_TIMEOUT_MS } from '../constants.js';
 
@@ -20,7 +20,7 @@ async function getCredentialsFromKeychain(): Promise<string | null> {
   try {
     const result = await execFileAsync(
       'security',
-      ['find-generic-password', '-s', 'Claude Code-credentials', '-w'],
+      ['find-generic-password', '-s', keychainService(), '-w'],
       { encoding: 'utf-8', timeout: EXEC_TIMEOUT_MS }
     );
 
@@ -36,7 +36,7 @@ async function getCredentialsFromKeychain(): Promise<string | null> {
 
 async function getCredentialsFromFile(): Promise<string | null> {
   try {
-    const credPath = join(homedir(), '.claude', '.credentials.json');
+    const credPath = join(claudeConfigDir(), '.credentials.json');
 
     // Verify file permissions: reject if group/other have any access
     const fileStat = await stat(credPath);
