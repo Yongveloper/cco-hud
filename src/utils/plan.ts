@@ -1,22 +1,13 @@
 import { readFile } from 'node:fs/promises';
-import type { Plan, PlanSetting } from '../types.js';
+import type { Plan } from '../types.js';
 import { claudeStatePath } from './paths.js';
 import { debugError } from './errors.js';
 
-const PLANS: Plan[] = ['pro', 'max', 'ultra', 'team', 'enterprise'];
-
 /**
- * Explicit config wins; 'auto' reads the logged-in account's plan. `known` = false when
- * detection failed and the fallback is used.
- * Legacy names: max100 → max, max200 → ultra (Max 20x was renamed Ultra, 2026-10).
+ * Plan of the logged-in account. Always detected — no config override, since one fixed
+ * value would apply to every account. `known` = false when detection failed.
  */
-export async function resolvePlan(
-  setting: PlanSetting | undefined,
-): Promise<{ plan: Plan; known: boolean }> {
-  if (setting === 'max100') return { plan: 'max', known: true };
-  if (setting === 'max200') return { plan: 'ultra', known: true };
-  if (setting && (PLANS as string[]).includes(setting)) return { plan: setting as Plan, known: true };
-  // 'auto', missing or unknown (typo) → detect from the account
+export async function resolvePlan(): Promise<{ plan: Plan; known: boolean }> {
   const detected = planFromAccount(await loadAccount());
   // Unknown account: behave like Max (show whatever limits exist) but don't label it
   return detected ? { plan: detected, known: true } : { plan: 'max', known: false };

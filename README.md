@@ -63,7 +63,7 @@ claude plugin install cco-hud@cco-hud
 }
 ```
 
-플랜은 로그인한 계정에서 자동으로 읽는다(`plan: "auto"`). 계정을 여러 개 쓰면 계정마다 따로 판별된다.
+플랜은 로그인한 계정에서 자동으로 읽는다. 계정을 여러 개 쓰면 계정마다 따로 판별된다.
 
 Claude Code를 재시작하면 하단에 상태줄이 뜬다.
 
@@ -76,7 +76,6 @@ Claude Code를 재시작하면 하단에 상태줄이 뜬다.
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `language` | `"ko"` | `"ko"` / `"en"` / `"auto"` (시스템 로케일 따름) |
-| `plan` | `"auto"` | `"auto"` 면 계정의 `.claude.json` (`oauthAccount`)에서 판별. 고정하려면 `"pro"` / `"max"` / `"ultra"` / `"team"` / `"enterprise"`. 예전 이름 `"max100"` → max, `"max200"` → ultra 로 읽는다 |
 | `cache.ttlSeconds` | `300` | 사용량 API 재조회 주기(초). 짧을수록 Fable 한도가 자주 갱신되지만 API 호출이 늘어난다 |
 | `display.showTools` | `true` | 3행 도구 활동 |
 | `display.showAgents` | `true` | 서브에이전트 목록 |
@@ -93,7 +92,6 @@ Claude Code를 재시작하면 하단에 상태줄이 뜬다.
 ```json
 {
   "language": "ko",
-  "plan": "auto",
   "cache": { "ttlSeconds": 60 },
   "display": {
     "showTools": true, "showAgents": true, "showTodos": true, "showStats": true,
@@ -206,7 +204,7 @@ Max │ Fable 5.1 (H) θ 캐시 98% │ ████░░░░░░ 40% 402K/
 stdin에 `rate_limits` 가 없고 API도 실패한 상태. Claude Code 2.1.251 이상인지, `claude login` 상태인지 확인.
 
 **Fable 한도가 안 나온다**
-Pro 는 사용량 API를 호출하지 않아 Fable 한도가 없다. 플랜이 잘못 잡혔다면 `plan` 을 직접 지정한다.
+Pro 는 사용량 API를 호출하지 않아 Fable 한도가 없다. 플랜은 계정의 `.claude.json` (`oauthAccount`)에서 읽으니, 잘못 잡혔다면 `claude login` 상태를 확인한다.
 
 **카운트다운이 갱신되지 않는다**
 `statusLine.refreshInterval` 이 빠져 있다. 없으면 새 메시지가 올 때만 다시 그린다.

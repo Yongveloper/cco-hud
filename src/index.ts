@@ -97,7 +97,7 @@ async function main(): Promise<void> {
   // Phase 1: Load config and read stdin in parallel
   const [config, stdin] = await Promise.all([loadConfig(), readStdin()]);
   const [{ plan, known: planKnown }, account] = await Promise.all([
-    resolvePlan(config.plan),
+    resolvePlan(),
     accountId(),
   ]);
 

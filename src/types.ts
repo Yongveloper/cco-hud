@@ -79,12 +79,8 @@ export interface StdinInput {
 /** Resolved subscription plan of the logged-in account */
 export type Plan = 'pro' | 'max' | 'ultra' | 'team' | 'enterprise';
 
-/** 'auto' = detect per account; max100/max200 = legacy names (→ max / ultra) */
-export type PlanSetting = 'auto' | Plan | 'max100' | 'max200';
-
 export interface Config {
   language: 'en' | 'ko' | 'auto';
-  plan: PlanSetting;
   cache: {
     ttlSeconds: number;
   };
@@ -107,7 +103,6 @@ export interface Config {
 
 export const DEFAULT_CONFIG: Config = {
   language: 'ko',
-  plan: 'auto',
   cache: {
     ttlSeconds: 300,
   },
@@ -199,7 +194,7 @@ export interface TranscriptData {
 export interface RenderContext {
   stdin: StdinInput;
   config: Config;
-  /** Plan of the logged-in account (config.plan resolved) */
+  /** Plan of the logged-in account (detected from .claude.json) */
   plan: Plan;
   /** false when the plan could not be detected (fallback in use) */
   planKnown: boolean;
