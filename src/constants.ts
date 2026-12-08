@@ -1,7 +1,7 @@
 /**
  * Progressive trimming when a line overflows the terminal. render/index.ts
  * re-renders with increasing `ctx.trim` until the line fits (or MAX).
- * Session line drops: badges → token count → bar shrinks → cost → weekly reset → scoped limits.
+ * Session line drops: badges → token count → bar shrinks → cost + weekly reset weekday → weekly reset → scoped limits.
  * Project line drops: session name → skill → config counts → stats → duration.
  */
 export const TRIM = {
@@ -12,6 +12,7 @@ export const TRIM = {
   BAR: 3,
   COUNTS: 3,
   COST: 4,
+  WEEKLY_DAY: 4,
   STATS: 4,
   WEEKLY_RESET: 5,
   DURATION: 5,

@@ -13,6 +13,7 @@ import {
 import {
   formatTokens,
   formatTimeRemaining,
+  formatDaysRemaining,
   formatResetDay,
   shortenModelName,
 } from '../utils/formatters.js';
@@ -189,7 +190,11 @@ function renderSevenDay(ctx: RenderContext, t: Translations): string | null {
   if (seven_day) {
     let text = renderLimit(t.labels['7d'], seven_day);
     if (ctx.trim < TRIM.WEEKLY_RESET && seven_day.resets_at) {
-      text += renderReset(formatResetDay(seven_day.resets_at, t, ctx.now), seven_day);
+      // `4일23시 · 일 15시` — time left, then when (weekday drops first when narrow)
+      let reset = formatDaysRemaining(seven_day.resets_at, t, ctx.now);
+      const day = ctx.trim < TRIM.WEEKLY_DAY ? formatResetDay(seven_day.resets_at, t, ctx.now) : null;
+      if (day) reset += ` · ${day}`;
+      text += renderReset(reset, seven_day);
     }
     items.push(text);
   }
