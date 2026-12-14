@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { userInfo } from 'node:os';
 import { debugError, debugTrace } from './errors.js';
 import { claudeConfigDir, keychainService } from './paths.js';
 import { execFileAsync } from './exec.js';
@@ -17,20 +18,39 @@ export async function getCredentials(): Promise<string | null> {
 }
 
 async function getCredentialsFromKeychain(): Promise<string | null> {
+  // Claude Code stores its entry under the login user. A second entry with the same
+  // service can exist (seen: account "unknown" holding an empty token), and a
+  // service-only lookup returns whichever comes first — so ask for ours, then fall back.
+  const user = loginUser();
+  const token =
+    (user ? await readKeychainToken(['-a', user]) : null) ?? (await readKeychainToken([]));
+  if (token) {
+    debugTrace('cred', 'keychain ok');
+    return token;
+  }
+  debugTrace('cred', 'file fallback');
+  return await getCredentialsFromFile();
+}
+
+function loginUser(): string {
+  try {
+    return process.env.USER || userInfo().username;
+  } catch {
+    return '';
+  }
+}
+
+async function readKeychainToken(accountArgs: string[]): Promise<string | null> {
   try {
     const result = await execFileAsync(
       'security',
-      ['find-generic-password', '-s', keychainService(), '-w'],
+      ['find-generic-password', '-s', keychainService(), ...accountArgs, '-w'],
       { encoding: 'utf-8', timeout: EXEC_TIMEOUT_MS }
     );
-
-    const creds = JSON.parse(result.trim());
-    debugTrace('cred', 'keychain ok');
-    return creds?.claudeAiOauth?.accessToken ?? null;
+    return JSON.parse(result.trim())?.claudeAiOauth?.accessToken || null;
   } catch (e) {
     debugError('keychain read', e);
-    debugTrace('cred', 'file fallback');
-    return await getCredentialsFromFile();
+    return null;
   }
 }
 
